@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<web-app xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns="http://xmlns.jcp.org/xml/ns/javaee" xsi:schemaLocation="http://xmlns.jcp.org/xml/ns/javaee http://xmlns.jcp.org/xml/ns/javaee/web-app_4_0.xsd" id="WebApp_ID" version="4.0">
+  <display-name>OnlineExamProctoring</display-name>
+  
+  <welcome-file-list>
+    <welcome-file>index.jsp</welcome-file>
+  </welcome-file-list>
+
+  <!-- Proctoring Servlets -->
+
+  <servlet>
+    <servlet-name>LogViolationServlet</servlet-name>
+    <servlet-class>com.onlineexam.servlet.LogViolationServlet</servlet-class>
+  </servlet>
+  <servlet-mapping>
+    <servlet-name>LogViolationServlet</servlet-name>
+    <url-pattern>/LogViolationServlet</url-pattern>
+  </servlet-mapping>
+
+  <servlet>
+    <servlet-name>SaveSnapshotServlet</servlet-name>
+    <servlet-class>com.onlineexam.servlet.SaveSnapshotServlet</servlet-class>
+  </servlet>
+  <servlet-mapping>
+    <servlet-name>SaveSnapshotServlet</servlet-name>
+    <url-pattern>/SaveSnapshotServlet</url-pattern>
+  </servlet-mapping>
+
+  <servlet>
+    <servlet-name>GetLiveProctorDataServlet</servlet-name>
+    <servlet-class>com.onlineexam.servlet.GetLiveProctorDataServlet</servlet-class>
+  </servlet>
+  <servlet-mapping>
+    <servlet-name>GetLiveProctorDataServlet</servlet-name>
+    <url-pattern>/GetLiveProctorDataServlet</url-pattern>
+  </servlet-mapping>
+
+  <servlet>
+    <servlet-name>RegisterFaceServlet</servlet-name>
+    <servlet-class>com.onlineexam.servlet.RegisterFaceServlet</servlet-class>
+  </servlet>
+  <servlet-mapping>
+    <servlet-name>RegisterFaceServlet</servlet-name>
+    <url-pattern>/RegisterFaceServlet</url-pattern>
+  </servlet-mapping>
+
+</web-app>
