@@ -155,6 +155,7 @@ export default function ExamPage() {
       analyserRef.current = analyser;
       const dataArray = new Uint8Array(analyser.frequencyBinCount);
       let voiceAlertCooldown = 0;
+      let voiceFrames = 0;
       
       const checkAudio = () => {
         if (!analyserRef.current || submittedRef.current) return;
@@ -164,11 +165,17 @@ export default function ExamPage() {
         const lowBins = dataArray.slice(0, 2);
         const lowAvg = lowBins.reduce((a, b) => a + b, 0) / lowBins.length;
         
-        // DECREASED SENSITIVITY: increased trigger threshold
-        if (voiceAvg > 70 && voiceAvg > lowAvg * 1.5 && voiceAlertCooldown <= 0) {
-          logViolation('VOICE_DETECTED', 'Noise detected', 'LOW', 5);
-          addToast('Please maintain silence during the exam.', 'WARNING');
-          voiceAlertCooldown = 600; // longer cooldown
+        // ACCURATE SENSITIVITY: Ensure it is actually loud continuous voice
+        if (voiceAvg > 85 && voiceAvg > lowAvg * 1.5) {
+          voiceFrames++;
+          if (voiceFrames >= 15 && voiceAlertCooldown <= 0) {
+            logViolation('VOICE_DETECTED', 'Noise detected', 'LOW', 5);
+            addToast('Please maintain silence during the exam.', 'WARNING');
+            voiceAlertCooldown = 200; 
+            voiceFrames = 0;
+          }
+        } else {
+          voiceFrames = 0;
         }
         voiceAlertCooldown--;
         requestAnimationFrame(checkAudio);
@@ -200,6 +207,11 @@ export default function ExamPage() {
     let multiFaceCooldown = 0;
     let objectCooldown = 0;
 
+    let noFaceFrames = 0;
+    let multiFaceFrames = 0;
+    let headMoveFrames = 0;
+    let objectFrames = 0;
+
     const runDetection = async () => {
       if (submittedRef.current) return;
       const video = videoRef.current;
@@ -218,50 +230,62 @@ export default function ExamPage() {
           setFaceDetected(facePresent);
 
           if (!facePresent) {
-            if (noFaceCooldown <= 0) {
+            noFaceFrames++;
+            if (noFaceFrames >= 3 && noFaceCooldown <= 0) {
               logViolation('NO_FACE', 'No Face Detected', 'HIGH', 15);
               addToast('Face not detected! Please look at the camera.', 'HIGH');
-              noFaceCooldown = 50;
+              noFaceCooldown = 20;
             }
             noFaceCooldown--;
-          } else if (count > 1) {
-            if (multiFaceCooldown <= 0) {
-              logViolation('MULTIPLE_FACES', 'Multiple faces detected', 'HIGH', 25);
-              addToast('Multiple faces detected! Only you should be visible.', 'HIGH');
-              multiFaceCooldown = 60;
-            }
-            multiFaceCooldown--;
           } else {
-            // SINGLE FACE -> Head Movement Check
-            const face = faces[0];
-            const tlX = face.topLeft[0];
-            const tlY = face.topLeft[1];
-            const brX = face.bottomRight[0];
-            const brY = face.bottomRight[1];
-            const fw = brX - tlX;
-            const fh = brY - tlY;
-            const fcX = tlX + fw / 2;
-            const fcY = tlY + fh / 2;
-            const landmarks = face.landmarks; 
-            
-            if (landmarks && landmarks.length >= 4) {
-              const nose = landmarks[2];
-              const devX = (nose[0] - fcX) / (fw / 2);
-              const devY = (nose[1] - fcY) / (fh / 2);
-
-              // DECREASED SENSITIVITY: 30% threshold instead of 20%
-              const LOOK_THRESHOLD = 0.30; 
-
-              if ((Math.abs(devX) > LOOK_THRESHOLD || Math.abs(devY) > LOOK_THRESHOLD) && headMoveCooldown <= 0) {
-                const dir = Math.abs(devX) > Math.abs(devY) ? (devX > 0 ? 'Right' : 'Left') : (devY > 0 ? 'Down' : 'Up');
-                setHeadDirection(dir);
-                logViolation('HEAD_MOVEMENT', `Suspicious head movement (${dir})`, 'LOW', 5);
-                addToast(`Suspicious head movement detected. Please face forward.`, 'WARNING');
-                headMoveCooldown = 50; 
-              } else if (Math.abs(devX) <= 0.15 && Math.abs(devY) <= 0.15) {
-                setHeadDirection('Center');
+            noFaceFrames = 0;
+            if (count > 1) {
+              multiFaceFrames++;
+              if (multiFaceFrames >= 3 && multiFaceCooldown <= 0) {
+                logViolation('MULTIPLE_FACES', 'Multiple faces detected', 'HIGH', 25);
+                addToast('Multiple faces detected! Only you should be visible.', 'HIGH');
+                multiFaceCooldown = 20;
               }
-              headMoveCooldown--;
+              multiFaceCooldown--;
+            } else {
+              multiFaceFrames = 0;
+              // SINGLE FACE -> Head Movement Check
+              const face = faces[0];
+              const tlX = face.topLeft[0];
+              const tlY = face.topLeft[1];
+              const brX = face.bottomRight[0];
+              const brY = face.bottomRight[1];
+              const fw = brX - tlX;
+              const fh = brY - tlY;
+              const fcX = tlX + fw / 2;
+              const fcY = tlY + fh / 2;
+              const landmarks = face.landmarks; 
+              
+              if (landmarks && landmarks.length >= 4) {
+                const nose = landmarks[2];
+                const devX = (nose[0] - fcX) / (fw / 2);
+                const devY = (nose[1] - fcY) / (fh / 2);
+
+                // MODERATE SENSITIVITY: 35% threshold to ensure warning only happens on obvious turn
+                const LOOK_THRESHOLD = 0.35;
+
+                if (Math.abs(devX) > LOOK_THRESHOLD || Math.abs(devY) > LOOK_THRESHOLD) {
+                  headMoveFrames++;
+                  if (headMoveFrames >= 3 && headMoveCooldown <= 0) {
+                    const dir = Math.abs(devX) > Math.abs(devY) ? (devX > 0 ? 'Right' : 'Left') : (devY > 0 ? 'Down' : 'Up');
+                    setHeadDirection(dir);
+                    logViolation('HEAD_MOVEMENT', `Suspicious head movement (${dir})`, 'LOW', 5);
+                    addToast(`Suspicious head movement detected. Please face forward.`, 'WARNING');
+                    headMoveCooldown = 15; 
+                  }
+                  headMoveCooldown--;
+                } else {
+                  headMoveFrames = 0;
+                  if (Math.abs(devX) <= 0.15 && Math.abs(devY) <= 0.15) {
+                    setHeadDirection('Center');
+                  }
+                }
+              }
             }
           }
         }
@@ -276,23 +300,28 @@ export default function ExamPage() {
           const predictions = await objectModel.detect(offscreen);
           console.log("ExamProctor AI Object Detections:", predictions); // Debug output
           const suspicious = predictions.filter(p =>
-            ['cell phone', 'book', 'laptop', 'tablet'].includes(p.class) && p.score > 0.30
+            ['cell phone', 'book', 'laptop', 'tablet', 'remote', 'mouse', 'keyboard'].includes(p.class) && p.score > 0.28
           );
 
-          if (suspicious.length > 0 && objectCooldown <= 0) {
-            const item = suspicious[0];
-            logViolation('SUSPICIOUS_OBJECT', `Prohibited item: ${item.class}`, 'HIGH', 30);
-            addToast(`Prohibited item (${item.class}) detected!`, 'HIGH');
-            objectCooldown = 100;
+          if (suspicious.length > 0) {
+            objectFrames++;
+            if (objectFrames >= 3 && objectCooldown <= 0) {
+              const item = suspicious[0];
+              logViolation('SUSPICIOUS_OBJECT', `Prohibited item: ${item.class}`, 'HIGH', 30);
+              addToast(`Prohibited item (${item.class}) detected!`, 'HIGH');
+              objectCooldown = 30;
+            }
+          } else {
+            objectFrames = 0;
           }
           objectCooldown--;
         }
       } catch (e) {
         console.error('Detection error:', e);
       }
-      setTimeout(runDetection, 1200);
+      setTimeout(runDetection, 300);
     };
-    setTimeout(runDetection, 4000);
+    setTimeout(runDetection, 1500);
   };
 
   // ============ SUSPICIOUS ANSWER ============
@@ -451,15 +480,18 @@ export default function ExamPage() {
       )}
 
       {/* Top Navbar */}
-      <div className="nptel-header">
+      <div className="nptel-header" style={{ padding: '15px 30px' }}>
         <div className="nptel-header-left">
-          <span className="nptel-logo">ExamProctor</span>
+          <span className="nptel-logo" style={{ fontSize: '1.4rem' }}>🛡️ ExamProctor AI</span>
         </div>
-        <div className="nptel-header-center">
-          {exam.title} ({exam.subjectName})
+        <div className="nptel-header-center" style={{ fontWeight: '700', fontSize: '1.3rem', textAlign: 'center', flex: 1, padding: '0 20px' }}>
+          {exam.title} <span style={{ opacity: 0.8, fontSize: '1.1rem', fontWeight: 'normal' }}>— {exam.subjectName}</span>
         </div>
-        <div className="nptel-header-right">
-          Time Left: <strong>{formatTime(timeLeft)}</strong>
+        <div className="nptel-header-right" style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+          <span style={{ fontSize: '1.1rem', fontWeight: '600' }}>Time Left:</span>
+          <div style={{ background: timeLeft < 300 ? '#dc3545' : '#10b981', color: '#fff', padding: '6px 14px', borderRadius: '8px', fontSize: '1.3rem', fontWeight: '800', fontVariantNumeric: 'tabular-nums', letterSpacing: '1px', boxShadow: '0 4px 6px rgba(0,0,0,0.1)' }}>
+            ⏱️ {formatTime(timeLeft)}
+          </div>
         </div>
       </div>
 
@@ -550,7 +582,7 @@ export default function ExamPage() {
           </div>
 
           {/* Submit Button */}
-          <div style={{ marginTop: 'auto', paddingTop: '1rem' }}>
+          <div style={{ position: 'sticky', bottom: '-15px', background: '#fff', paddingTop: '1rem', paddingBottom: '15px', marginTop: 'auto', zIndex: 10 }}>
             <button className="nptel-btn-submit" onClick={() => handleSubmit(false)}>Submit Final Exam</button>
           </div>
         </div>

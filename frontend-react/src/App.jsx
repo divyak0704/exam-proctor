@@ -29,9 +29,17 @@ function VerifyRedirectToTake() {
   return <Navigate to={`/student/exam/${examId}/take`} replace />;
 }
 
+import { useLocation } from 'react-router-dom';
+
 function Navbar() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
+
+  // Hide Navbar completely during an active exam to enforce lockdown UI
+  if (location.pathname.includes('/take')) {
+    return null;
+  }
 
   const handleLogout = async () => {
     await logout();

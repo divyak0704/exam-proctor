@@ -4,16 +4,17 @@ import { examAPI, questionAPI } from '../services/api';
 
 export default function CreateExam() {
   const [form, setForm] = useState({
-    examId: '', title: '', subjectId: '13', durationMinutes: 10, totalMarks: 20,
+    examId: '', title: '', subjectId: '13', durationMinutes: 60, totalMarks: 100, numQuestions: 10,
     negativeMarking: false, fullscreenRequired: true, proctoringEnabled: true, allowedAttempts: 1
   });
   const [step, setStep] = useState(1);
   const [createdExamId, setCreatedExamId] = useState(null);
   const [addedCount, setAddedCount] = useState(0);
+  const [totalAddedMarks, setTotalAddedMarks] = useState(0);
   const [addedQuestions, setAddedQuestions] = useState([]);
   const [message, setMessage] = useState('');
   const [qForm, setQForm] = useState({
-    questionText: '', optionA: '', optionB: '', optionC: '', optionD: '', correctAnswer: 'A'
+    questionText: '', optionA: '', optionB: '', optionC: '', optionD: '', correctAnswer: 'A', marks: 2
   });
   const [qLoading, setQLoading] = useState(false);
 
@@ -46,6 +47,7 @@ export default function CreateExam() {
         topicId: form.topicId ? parseInt(form.topicId) : null,
         durationMinutes: parseInt(form.durationMinutes),
         totalMarks: parseInt(form.totalMarks),
+        numQuestions: parseInt(form.numQuestions),
         allowedAttempts: parseInt(form.allowedAttempts),
         startDatetime: startDt,
         endDatetime: endDt
@@ -70,21 +72,23 @@ export default function CreateExam() {
     }
     setQLoading(true);
     try {
+      const marksVal = parseInt(qForm.marks || 2);
       const qRes = await questionAPI.create({
         ...qForm,
         subjectId: parseInt(form.subjectId),
         topicId: null,
-        marks: 2,
+        marks: marksVal,
         difficulty: 'MEDIUM'
       });
       if (qRes.data.success) {
         await examAPI.assignQuestions({
           examId: createdExamId,
-          questions: [{ questionId: qRes.data.data.id, marks: 2 }]
+          questions: [{ questionId: qRes.data.data.id, marks: marksVal }]
         });
         setAddedCount(prev => prev + 1);
-        setAddedQuestions(prev => [...prev, { text: questionText, answer: qForm.correctAnswer }]);
-        setQForm({ questionText: '', optionA: '', optionB: '', optionC: '', optionD: '', correctAnswer: 'A' });
+        setTotalAddedMarks(prev => prev + marksVal);
+        setAddedQuestions(prev => [...prev, { text: questionText, answer: qForm.correctAnswer, marks: marksVal }]);
+        setQForm({ questionText: '', optionA: '', optionB: '', optionC: '', optionD: '', correctAnswer: 'A', marks: marksVal });
       } else {
         alert('Failed to add question: ' + qRes.data.error);
       }
@@ -147,6 +151,21 @@ export default function CreateExam() {
                 </div>
               </div>
 
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '1.25rem', marginBottom: '1.25rem' }}>
+                <div className="form-group" style={{ margin: 0 }}>
+                  <label>Total Questions</label>
+                  <input name="numQuestions" type="number" className="form-control" value={form.numQuestions} onChange={handleChange} min={1} required />
+                </div>
+                <div className="form-group" style={{ margin: 0 }}>
+                  <label>Duration (mins)</label>
+                  <input name="durationMinutes" type="number" className="form-control" value={form.durationMinutes} onChange={handleChange} min={1} required />
+                </div>
+                <div className="form-group" style={{ margin: 0 }}>
+                  <label>Total Marks</label>
+                  <input name="totalMarks" type="number" className="form-control" value={form.totalMarks} onChange={handleChange} min={1} required />
+                </div>
+              </div>
+
               <div style={{ display: 'grid', gridTemplateColumns: '120px 1fr', gap: '1.25rem', alignItems: 'start', marginBottom: '1.5rem' }}>
                 <div className="form-group" style={{ margin: 0 }}>
                   <label>Max Attempts</label>
@@ -184,7 +203,7 @@ export default function CreateExam() {
               <div style={{ background: 'linear-gradient(135deg, #1e293b 0%, #0f172a 100%)', color: 'white', padding: '1rem 1.5rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <span style={{ fontWeight: 700, fontSize: '1rem' }}>📝 New Question</span>
                 <span style={{ fontSize: '0.82rem', color: '#94a3b8', background: 'rgba(99,102,241,0.2)', padding: '4px 10px', borderRadius: '20px', border: '1px solid rgba(99,102,241,0.3)' }}>
-                  {addedCount} added · {addedCount * 2} pts
+                  {addedCount} added · {totalAddedMarks} pts
                 </span>
               </div>
               <div style={{ padding: '1.5rem' }}>
@@ -213,21 +232,27 @@ export default function CreateExam() {
                   ))}
                 </div>
 
-                <div className="form-group" style={{ marginTop: '1rem' }}>
-                  <label>Correct Answer</label>
-                  <div style={{ display: 'flex', gap: '0.75rem', marginTop: '6px' }}>
-                    {['A', 'B', 'C', 'D'].map(opt => (
-                      <button key={opt} type="button"
-                        onClick={() => setQForm(prev => ({ ...prev, correctAnswer: opt }))}
-                        style={{
-                          padding: '8px 18px', borderRadius: '8px', border: '2px solid',
-                          fontWeight: 700, cursor: 'pointer', transition: 'all 0.2s',
-                          borderColor: qForm.correctAnswer === opt ? 'var(--success)' : 'var(--glass-border)',
-                          background: qForm.correctAnswer === opt ? 'rgba(16,185,129,0.15)' : 'transparent',
-                          color: qForm.correctAnswer === opt ? 'var(--success)' : 'var(--gray-light)'
-                        }}
-                      >{opt}</button>
-                    ))}
+                <div className="form-group" style={{ marginTop: '1rem', display: 'flex', gap: '1rem', alignItems: 'center' }}>
+                  <div style={{ flex: 1 }}>
+                    <label>Correct Answer</label>
+                    <div style={{ display: 'flex', gap: '0.75rem', marginTop: '6px' }}>
+                      {['A', 'B', 'C', 'D'].map(opt => (
+                        <button key={opt} type="button"
+                          onClick={() => setQForm(prev => ({ ...prev, correctAnswer: opt }))}
+                          style={{
+                            padding: '8px 18px', borderRadius: '8px', border: '2px solid',
+                            fontWeight: 700, cursor: 'pointer', transition: 'all 0.2s',
+                            borderColor: qForm.correctAnswer === opt ? 'var(--success)' : 'var(--glass-border)',
+                            background: qForm.correctAnswer === opt ? 'rgba(16,185,129,0.15)' : 'transparent',
+                            color: qForm.correctAnswer === opt ? 'var(--success)' : 'var(--gray-light)'
+                          }}
+                        >{opt}</button>
+                      ))}
+                    </div>
+                  </div>
+                  <div style={{ width: '120px' }}>
+                    <label>Marks</label>
+                    <input name="marks" type="number" className="form-control" value={qForm.marks} onChange={handleQFormChange} min={1} required />
                   </div>
                 </div>
 
@@ -246,9 +271,9 @@ export default function CreateExam() {
                 <div style={{ fontSize: '0.85rem', color: 'var(--gray-light)', lineHeight: '2' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between' }}><span>Exam ID</span><strong style={{ color: 'var(--text)' }}>{form.examId}</strong></div>
                   <div style={{ display: 'flex', justifyContent: 'space-between' }}><span>Title</span><strong style={{ color: 'var(--text)', maxWidth: '150px', textAlign: 'right' }}>{form.title}</strong></div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between' }}><span>Questions</span><strong style={{ color: 'var(--primary)' }}>{addedCount}</strong></div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between' }}><span>Total Marks</span><strong style={{ color: 'var(--primary)' }}>{addedCount * 2}</strong></div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between' }}><span>Duration</span><strong>{addedCount} mins</strong></div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between' }}><span>Questions</span><strong style={{ color: 'var(--primary)' }}>{addedCount} / {form.numQuestions}</strong></div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between' }}><span>Total Marks</span><strong style={{ color: 'var(--primary)' }}>{totalAddedMarks} / {form.totalMarks}</strong></div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between' }}><span>Duration</span><strong>{form.durationMinutes} mins</strong></div>
                 </div>
                 <button className="btn btn-success" onClick={handlePublish} disabled={addedCount === 0}
                   style={{ width: '100%', marginTop: '1.25rem', opacity: addedCount === 0 ? 0.5 : 1 }}>
@@ -268,7 +293,10 @@ export default function CreateExam() {
                     }}>
                       <span style={{ color: 'var(--gray-light)', marginRight: '6px' }}>Q{i + 1}.</span>
                       <span style={{ color: 'var(--text)' }}>{q.text.length > 50 ? q.text.substring(0, 50) + '…' : q.text}</span>
-                      <span style={{ float: 'right', color: 'var(--success)', fontWeight: 700 }}>✓ {q.answer}</span>
+                      <div style={{ float: 'right' }}>
+                        <span style={{ color: 'var(--success)', fontWeight: 700, marginRight: '10px' }}>✓ {q.answer}</span>
+                        <span style={{ color: 'var(--gray-light)', fontSize: '0.75rem', borderLeft: '1px solid var(--glass-border)', paddingLeft: '8px' }}>{q.marks} pts</span>
+                      </div>
                     </div>
                   ))}
                 </div>

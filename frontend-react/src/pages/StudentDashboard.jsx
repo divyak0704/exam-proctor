@@ -77,12 +77,10 @@ export default function StudentDashboard() {
               <thead>
                 <tr>
                   <th>Exam (ID)</th>
-                  <th>Topic</th>
                   <th>Score</th>
                   <th>Percentage</th>
                   <th>Status</th>
                   <th>Risk</th>
-                  <th>Action</th>
                 </tr>
               </thead>
               <tbody>
@@ -92,7 +90,6 @@ export default function StudentDashboard() {
                       <div style={{ fontWeight: '600' }}>{a.examTitle}</div>
                       <span className="badge badge-primary" style={{ fontSize: '0.65rem' }}>{a.examIdStr}</span>
                     </td>
-                    <td>{a.topicName || '-'}</td>
                     <td>{a.totalScore}/{a.maxScore}</td>
                     <td>{a.percentage?.toFixed(1)}%</td>
                     <td><span className={`badge ${a.status === 'SUBMITTED' ? 'badge-success' : 'badge-warning'}`}>{a.status}</span></td>
@@ -100,9 +97,6 @@ export default function StudentDashboard() {
                       <span className={`badge ${a.riskScore < 20 ? 'badge-success' : a.riskScore < 50 ? 'badge-warning' : 'badge-danger'}`}>
                         {a.riskScore} Points
                       </span>
-                    </td>
-                    <td>
-                      {a.status === 'SUBMITTED' && <Link to={`/student/result/${a.id}`} className="btn btn-sm btn-secondary">View Result</Link>}
                     </td>
                   </tr>
                 ))}
